@@ -1,0 +1,10 @@
+[Unit]
+Description=One local AmneziaWG management request
+
+[Service]
+ExecStart=/usr/local/libexec/awg-panel
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+RuntimeMaxSec=55

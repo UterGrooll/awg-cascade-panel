@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Вход · Панель VPN{% endblock %}
+{% block content %}
+<section class="sheet narrow">
+  <h1>Вход в панель VPN</h1>
+  {% if error %}<p role="alert" class="message warn">{{ error }}</p>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label for="password">Пароль владельца</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Войти</button>
+  </form>
+</section>
+{% endblock %}

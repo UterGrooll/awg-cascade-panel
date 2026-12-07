@@ -1,0 +1,12 @@
+[Unit]
+Description=Local AmneziaWG management socket
+
+[Socket]
+ListenStream=/run/awg-panel-helper.sock
+SocketGroup=awg-panel
+SocketMode=0660
+Accept=yes
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

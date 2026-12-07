@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="sheet narrow">
+  <h1>Отозвать доступ?</h1>
+  <p>Профиль <strong>{{ label }}</strong> перестанет подключаться к VPN.</p>
+  <form method="post" action="{{ url_for('change', profile=profile, action='remove') }}" class="bar">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button class="danger" type="submit">Отозвать профиль</button>
+    <a href="{{ url_for('dashboard') }}">Отмена</a>
+  </form>
+</section>
+{% endblock %}

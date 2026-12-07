@@ -1,0 +1,201 @@
+#!/usr/bin/python3 -I
+"""Restricted AmneziaWG management over a local systemd socket."""
+
+import base64
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+
+ROOT = Path("/root/awg")
+CLIENT_FOLDERS = (ROOT / "clients", ROOT)
+CONFIG = Path("/etc/amnezia/amneziawg/awg0.conf")
+INSTALLER = ROOT / "manage_amneziawg.sh"
+FAMILY = re.compile(r"family_[0-9a-zA-Z]{8}")
+OWNERS = Path("/var/lib/awg-panel-owners")
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+
+
+class HelperError(Exception):
+    pass
+
+
+def command(*args, timeout=5, stdin=None):
+    return subprocess.run(
+        args, input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV, timeout=timeout,
+        check=True,
+    ).stdout
+
+
+def profiles():
+    peers = {}
+    section = None
+    fields = {}
+    for line in CONFIG.read_text().splitlines() + ["[]"]:
+        line = line.strip()
+        if line.startswith("["):
+            if section == "[Peer]" and fields.get("#_Name") and fields.get("PublicKey"):
+                peers[fields["#_Name"]] = fields
+            section, fields = line, {}
+        elif section == "[Peer]":
+            key, _, value = line.partition("=")
+            fields[key.strip()] = value.strip()
+    return peers
+
+
+def handshakes(interface):
+    records = command("awg", "show", interface, "latest-handshakes").decode()
+    return {key: int(value) for key, value in (line.split() for line in records.splitlines())}
+
+
+def report_exit():
+    start = time.monotonic()
+    try:
+        response = command(
+            "curl", "--silent", "--show-error", "--fail", "--ipv4", "--noproxy", "*",
+            "--interface", "awg1", "--max-time", "5", "--max-filesize", "4096",
+            "https://1.1.1.1/cdn-cgi/trace", timeout=6,
+        ).decode()
+        fields = dict(line.split("=", 1) for line in response.splitlines() if "=" in line)
+        return {"ip": fields["ip"], "ms": round((time.monotonic() - start) * 1000)}
+    except (subprocess.SubprocessError, KeyError, UnicodeError):
+        return None
+
+
+def owned(name, peer):
+    if not FAMILY.fullmatch(name):
+        return False
+    try:
+        return (OWNERS / name).read_text().strip() == peer["PublicKey"]
+    except FileNotFoundError:
+        return False
+
+
+def status():
+    try:
+        activity = handshakes("awg0")
+        entry = int(command("awg", "show", "awg0", "listen-port"))
+    except (subprocess.SubprocessError, ValueError):
+        activity, entry = {}, None
+    exit_probe = report_exit()
+    try:
+        link = max(handshakes("awg1").values(), default=0)
+    except (subprocess.SubprocessError, ValueError):
+        link = None
+    return {
+        "entry": entry, "link": link, "exit_probe": exit_probe,
+        "clients": [
+            {"id": name, "ip": values.get("AllowedIPs", "").split(",")[0].strip(),
+             "handshake": activity.get(values["PublicKey"]), "managed": owned(name, values)}
+            for name, values in sorted(profiles().items())
+        ],
+    }
+
+
+def apply(action, name):
+    try:
+        command("/bin/bash", str(INSTALLER), action, name, "--yes", "--json",
+                "--apply-mode=syncconf", timeout=35)
+    except subprocess.SubprocessError as error:
+        raise HelperError("изменение не подтверждено. Обновите список перед повтором") from error
+
+
+def qr_png(name):
+    for folder in CLIENT_FOLDERS:
+        png = folder / (name + ".vpnuri.png")
+        if png.is_file():
+            contents = png.read_bytes()
+            if contents.startswith(b"\x89PNG\r\n\x1a\n") and len(contents) <= 128_000:
+                return base64.b64encode(contents).decode()
+        uri = folder / (name + ".vpnuri")
+        if uri.is_file():
+            value = uri.read_bytes().strip()
+            if value.startswith(b"vpn://") and len(value) < 4000:
+                return base64.b64encode(command("qrencode", "-8", "-o", "-", stdin=value)).decode()
+    raise HelperError("QR для AmneziaVPN не найден")
+
+
+def client_config(name):
+    for folder in CLIENT_FOLDERS:
+        path = folder / (name + ".conf")
+        try:
+            with path.open("rb") as file:
+                contents = file.read(32769)
+        except FileNotFoundError:
+            continue
+        headers = {line.strip() for line in contents.splitlines() if line.startswith(b"[")}
+        if len(contents) <= 32768 and {b"[Interface]", b"[Peer]"} <= headers:
+            return base64.b64encode(contents).decode()
+    raise HelperError("Файл подключения AmneziaWG не найден")
+
+
+def mutate(action, name):
+    with open(OWNERS / ".lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise HelperError("Выполняется другое изменение. Повторите через несколько секунд.") from error
+        before = profiles().get(name)
+        if before and not owned(name, before):
+            raise HelperError("Этот профиль доступен только для просмотра")
+        active = handshakes("awg0")
+        if action == "remove":
+            if before is not None:
+                apply("remove", name)
+                if name in profiles() or before["PublicKey"] in handshakes("awg0"):
+                    raise HelperError("отзыв не подтверждён сервером")
+            (OWNERS / name).unlink(missing_ok=True)
+            return {"ok": True}
+        if action == "add" and before is None:
+            apply("add", name)
+            created = profiles().get(name)
+            if not created:
+                raise HelperError("Создание профиля не подтверждено")
+            (OWNERS / name).write_text(created["PublicKey"])
+            active = handshakes("awg0")
+        peer = profiles().get(name)
+        if not peer or peer["PublicKey"] not in active:
+            raise HelperError("профиль отсутствует на работающем входе AmneziaWG")
+        if action == "download":
+            return {"ok": True, "config": client_config(name)}
+        try:
+            qr = qr_png(name)
+        except (HelperError, OSError, subprocess.SubprocessError):
+            if action != "add":
+                raise
+            qr = None
+        return {"ok": True, "qr": qr}
+
+
+def main():
+    if os.geteuid() != 0 or sys.argv[1:]:
+        raise HelperError("действие запрещено")
+    signal.alarm(6)
+    line = sys.stdin.buffer.readline(256)
+    signal.alarm(0)
+    request = json.loads(line)
+    if request == {"action": "status"}:
+        return status()
+    if isinstance(request, dict):
+        action, name = request.get("action"), request.get("id")
+        if action in ("add", "remove", "qr", "download") and isinstance(name, str) and FAMILY.fullmatch(name):
+            return mutate(action, name)
+    raise HelperError("действие запрещено")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        payload = main()
+    except HelperError as error:
+        payload = {"error": str(error)}
+    except (ValueError, OSError, subprocess.SubprocessError):
+        payload = {"error": "помощник не смог прочитать состояние AmneziaWG"}
+    print(json.dumps(payload, ensure_ascii=False))

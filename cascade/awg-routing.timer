@@ -1,0 +1,10 @@
+[Unit]
+Description=Update Russian IPv4 networks daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

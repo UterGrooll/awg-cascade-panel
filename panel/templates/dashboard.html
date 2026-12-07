@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='panel.js') }}"></script>{% endblock %}
+{% block content %}
+<section id="network-state" aria-labelledby="topology">
+  <div class="section-head">
+    <div>
+      <h1 id="topology">VPN-каскад</h1>
+      <p class="muted">Проверка со входного сервера · {{ state.updated | stamp }} МСК</p>
+    </div>
+    <form method="post" action="{{ url_for('refresh') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <button type="submit">Запросить проверку</button>
+    </form>
+  </div>
+  <div class="topology">
+    <article class="node">
+      <div class="node-title">
+        <div><h2>Вход</h2><p class="address">awg0</p></div>
+        <span class="tag {{ health.ru_state }}"><i></i>{{ 'Вход работает' if health.entry else 'Нет статуса входа' }}</span>
+      </div>
+      <dl>
+        <div><dt>AmneziaWG</dt><dd>{{ ('UDP ' ~ health.entry) if health.entry else '—' }}</dd></div>
+        <div><dt>Локальный помощник</dt><dd>{{ 'Есть' if health.data_live else 'Нет свежих данных' }}</dd></div>
+      </dl>
+    </article>
+    <div class="link {{ health.link_state }}">
+      <span class="link-label">awg1</span>
+      <span class="link-line" aria-hidden="true">⟶</span>
+      <span class="link-caption">
+        {% if health.link_state == 'ok' %}Выход проверен
+        {% elif health.link_state == 'warn' %}Проверка не прошла
+        {% else %}Нет данных{% endif %}
+      </span>
+    </div>
+    <article class="node">
+      <div class="node-title">
+        <div><h2>Выход</h2><p class="address">{{ config.eu }}</p></div>
+        <span class="tag {{ health.eu_state }}"><i></i>
+          {% if health.link_state == 'ok' %}Выход работает
+          {% elif health.data_live %}Выход не подтверждён
+          {% else %}Нет данных{% endif %}
+        </span>
+      </div>
+      <dl>
+        <div><dt>HTTPS через awg1</dt><dd>{{ (health.probe.ms ~ ' мс') if health.probe else ('Нет ответа' if health.data_live else '—') }}</dd></div>
+        <div><dt>IP на выходе</dt><dd>{{ health.probe.ip if health.probe else '—' }}</dd></div>
+        <div><dt>Рукопожатие awg1</dt><dd>{{ health.link | stamp }}</dd></div>
+      </dl>
+    </article>
+  </div>
+</section>
+<section class="sheet" aria-labelledby="clients">
+  <div class="section-head clients-head">
+    <div>
+      <h2 id="clients">Клиенты AmneziaWG</h2>
+      <p class="muted" id="client-updated">{% if state.data_at %}Список от {{ state.data_at | stamp }} МСК{% else %}Ожидание данных VPS{% endif %}</p>
+    </div>
+    <details class="create">
+      <summary>Добавить устройство</summary>
+      <form method="post" action="{{ url_for('add') }}" class="stack">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <input type="hidden" name="id" value="{{ new_profile }}">
+        <label for="label">Имя и устройство</label>
+        <input id="label" name="label" placeholder="Например, Анна · телефон" maxlength="64" required>
+        <button class="primary" type="submit">Создать профиль</button>
+      </form>
+    </details>
+  </div>
+  {% if notice %}<p role="status" class="message ok">{{ notice }}</p>{% endif %}
+  <div id="client-list">
+  {% if not health.data_live and clients %}<p class="message warn">Показан последний полученный список.</p>{% endif %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Устройство</th><th>Адрес VPN</th><th>Последняя связь</th><th>Действия</th></tr></thead>
+      <tbody>
+      {% for peer in clients %}
+      <tr>
+        <td><strong>{{ labels.get(peer.id, peer.id) }}</strong>{% if labels.get(peer.id) %}<small>{{ peer.id }}</small>{% endif %}</td>
+        <td class="mono">{{ peer.ip or '—' }}</td>
+        <td>{{ 'Нет данных' if peer.handshake is none else ('Ещё не подключался' if not peer.handshake else peer.handshake | stamp) }}</td>
+        <td class="actions">
+          {% if peer.managed %}
+          <form method="post" action="{{ url_for('change', profile=peer.id, action='qr') }}">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}"><button type="submit">QR</button>
+          </form>
+          <form method="post" action="{{ url_for('change', profile=peer.id, action='download') }}">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}"><button type="submit">Скачать .conf</button>
+          </form>
+          <a class="revoke" href="{{ url_for('revoke', profile=peer.id) }}">Отозвать</a>
+          {% else %}<span class="muted">Существующий профиль</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">{{ 'Нет профилей' if health.data_live else 'Список пока недоступен' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </div>
+</section>
+{% endblock %}

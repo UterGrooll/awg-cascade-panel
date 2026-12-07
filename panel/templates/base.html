@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Панель VPN{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-icon" aria-hidden="true">⌁</span> Панель VPN</a>
+      {% if session.get('owner') %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <button class="plain" type="submit">Выйти</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh AmneziaWG cascade routing
+Requires=awg-quick@awg0.service awg-quick@awg1.service
+After=network-online.target awg-quick@awg0.service awg-quick@awg1.service
+PartOf=awg-quick@awg1.service
+
+[Service]
+Type=oneshot
+ExecStart=/root/awg/awg-routing.sh
+
+[Install]
+WantedBy=awg-quick@awg1.service

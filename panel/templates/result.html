@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="sheet narrow">
+  <h1>{{ label }}</h1>
+  {% if error %}
+  <p role="alert" class="message warn">{{ error }}</p>
+  {% if action == 'add' %}
+  <form method="post" action="{{ url_for('add') }}" class="bar">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <input type="hidden" name="id" value="{{ profile }}">
+    <input type="hidden" name="label" value="{{ label }}">
+    <button type="submit">Повторить для того же устройства</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <form method="post" action="{{ url_for('change', profile=profile, action='download') }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button class="primary" type="submit">Скачать файл .conf</button>
+  </form>
+  <p>На компьютере откройте «+» в AmneziaVPN и выберите скачанный файл.</p>
+  {% if qr %}
+  <p>На телефоне отсканируйте QR-код в AmneziaVPN.</p>
+  <img class="qr" src="data:image/png;base64,{{ qr }}" alt="QR профиля AmneziaVPN">
+  {% else %}
+  <p class="muted">QR-код недоступен. Профиль можно импортировать из файла.</p>
+  {% endif %}
+  <p class="muted">Файл и QR содержат ключ доступа. Передавайте их только владельцу устройства.</p>
+  {% endif %}
+  <a href="{{ url_for('dashboard') }}">К списку устройств</a>
+</section>
+{% endblock %}
