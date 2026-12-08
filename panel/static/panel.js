@@ -18,6 +18,12 @@ async function updateDashboard() {
       const current = document.getElementById(id);
       const incoming = fresh.getElementById(id);
       if (current && incoming && !current.contains(document.activeElement)) {
+        if (id === "client-list") {
+          const expanded = new Set(Array.from(current.querySelectorAll(".traffic-details[open]"), node => node.id));
+          for (const details of incoming.querySelectorAll(".traffic-details")) {
+            details.open = expanded.has(details.id);
+          }
+        }
         current.replaceWith(incoming);
       }
     }

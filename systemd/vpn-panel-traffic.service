@@ -1,0 +1,16 @@
+[Unit]
+Description=Save cumulative AmneziaWG client traffic
+After=awg-quick@awg0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vpn-panel-traffic
+StateDirectory=vpn-panel-traffic
+StateDirectoryMode=0700
+UMask=0077
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+TimeoutStartSec=20s

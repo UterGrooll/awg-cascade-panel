@@ -111,7 +111,10 @@ th { color: var(--muted); font-size: .78rem; }
 td { font-size: .88rem; }
 td strong { font-weight: 630; }
 td small { display: block; color: var(--muted); }
-.peer-traffic span { display: block; white-space: nowrap; }
+.traffic-details { width: fit-content; max-width: 100%; font-variant-numeric: tabular-nums; }
+.traffic-details summary { padding: .2rem .48rem; white-space: nowrap; }
+.traffic-breakdown { display: grid; gap: .16rem; padding: .4rem .1rem 0; }
+.traffic-breakdown span { white-space: nowrap; }
 .traffic-note { margin-top: .65rem; }
 .actions { white-space: nowrap; }
 .actions form { display: inline-block; margin-right: .45rem; }
@@ -138,7 +141,6 @@ td small { display: block; color: var(--muted); }
   td { padding: .3rem 0; border: 0; overflow-wrap: anywhere; }
   td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .3rem .6rem; }
   td[data-label]::before { content: attr(data-label); color: var(--muted); }
-  .peer-traffic span { grid-column: 2; }
   .actions { white-space: normal; }
   .actions form, .actions a { margin-top: .25rem; }
 }

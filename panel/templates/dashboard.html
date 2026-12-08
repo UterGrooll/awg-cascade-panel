@@ -77,17 +77,23 @@
   {% if not health.data_live and clients %}<p class="message warn">Показан последний полученный список.</p>{% endif %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Устройство</th><th>Адрес VPN</th><th>Последняя связь</th><th>Трафик</th><th>Действия</th></tr></thead>
+      <thead><tr><th>Устройство</th><th>Адрес VPN</th><th>Последняя связь</th><th>Всего</th><th>Действия</th></tr></thead>
       <tbody>
       {% for peer in clients %}
       <tr>
         <td><strong>{{ labels.get(peer.id, peer.id) }}</strong>{% if labels.get(peer.id) %}<small>{{ peer.id }}</small>{% endif %}</td>
         <td class="mono" data-label="Адрес VPN">{{ peer.ip or '—' }}</td>
         <td data-label="Последняя связь">{{ 'Нет данных' if peer.handshake is none else ('Ещё не подключался' if not peer.handshake else peer.handshake | stamp) }}</td>
-        <td data-label="Трафик" class="peer-traffic">
-          {% if peer.traffic %}
-          <span>↓ {{ peer.traffic[1] | traffic }}</span>
-          <span>↑ {{ peer.traffic[0] | traffic }}</span>
+        <td data-label="Всего" class="peer-traffic">
+          {% if peer.traffic_total %}
+          <details id="traffic-{{ peer.id }}" class="traffic-details">
+            <summary>{{ (peer.traffic_total.tx + peer.traffic_total.rx) | traffic }}</summary>
+            <div class="traffic-breakdown">
+              <span>↓ {{ peer.traffic_total.tx | traffic }}</span>
+              <span>↑ {{ peer.traffic_total.rx | traffic }}</span>
+              <small>Запись с {{ peer.traffic_total.started_at | stamp }} МСК</small>
+            </div>
+          </details>
           {% else %}—{% endif %}
         </td>
         <td class="actions">
@@ -108,7 +114,7 @@
       </tbody>
     </table>
   </div>
-  {% if clients %}<p class="muted traffic-note">↓ к устройству · ↑ от устройства. Счётчики сбрасываются при пересоздании профиля на сервере или перезапуске интерфейса.</p>{% endif %}
+  {% if clients %}<p class="muted traffic-note">Трафик за время учёта. ↓ к устройству · ↑ от устройства.</p>{% endif %}
   </div>
 </section>
 {% endblock %}

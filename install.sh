@@ -57,6 +57,7 @@ install -m 644 panel/app.py panel/gunicorn.conf.py /opt/awg-panel/
 install -m 644 panel/templates/*.html /opt/awg-panel/templates/
 install -m 644 panel/static/* /opt/awg-panel/static/
 install -m 755 helper/awg-panel /usr/local/libexec/awg-panel
+install -m 755 helper/vpn-panel-traffic /usr/local/sbin/vpn-panel-traffic
 install -m 644 systemd/* /etc/systemd/system/
 umask 077
 if [[ ! -s "$config/settings.json" ]]; then
@@ -77,7 +78,8 @@ access=$(python3 panel/configure-access.py "$vpn_admin")
 chown root:awg-panel "$config"/{settings.json,panel.key,panel.crt}
 chmod 640 "$config"/{settings.json,panel.key,panel.crt}
 systemctl daemon-reload
-systemctl enable --now awg-panel-helper.socket awg-panel.service
+systemctl start vpn-panel-traffic.service
+systemctl enable --now vpn-panel-traffic.timer awg-panel-helper.socket awg-panel.service
 systemctl restart awg-panel.service
 curl --silent --show-error --fail --retry 6 --retry-connrefused --retry-delay 1 \
     --cacert "$config/panel.crt" https://127.0.0.1:8443/login >/dev/null

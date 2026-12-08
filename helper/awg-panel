@@ -2,12 +2,14 @@
 """Restricted AmneziaWG management over a local systemd socket."""
 
 import base64
+from contextlib import closing
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -17,6 +19,7 @@ ROOT = Path("/root/awg")
 CLIENT_FOLDERS = (ROOT / "clients", ROOT)
 CONFIG = Path("/etc/amnezia/amneziawg/awg0.conf")
 INSTALLER = ROOT / "manage_amneziawg.sh"
+TRAFFIC_DATABASE = Path("/var/lib/vpn-panel-traffic/totals.sqlite3")
 FAMILY = re.compile(r"family_[0-9a-zA-Z]{8}")
 OWNERS = Path("/var/lib/awg-panel-owners")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
@@ -78,17 +81,27 @@ def owned(name, peer):
         return False
 
 
+def traffic_totals():
+    try:
+        uri = TRAFFIC_DATABASE.as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=1)) as connection:
+            return {
+                key: {"rx": rx, "tx": tx, "started_at": started_at}
+                for key, rx, tx, started_at in connection.execute(
+                    "SELECT peer_key, total_rx, total_tx, started_at FROM totals"
+                )
+            }
+    except sqlite3.Error:
+        return {}
+
+
 def status():
     try:
         activity = handshakes("awg0")
         entry = int(command("awg", "show", "awg0", "listen-port"))
     except (subprocess.SubprocessError, ValueError):
         activity, entry = {}, None
-    try:
-        records = command("awg", "show", "awg0", "transfer").decode().splitlines()
-        traffic = {key: (int(received), int(sent)) for key, received, sent in (line.split() for line in records)}
-    except (subprocess.SubprocessError, ValueError):
-        traffic = {}
+    traffic = traffic_totals()
     exit_probe = report_exit()
     try:
         link = max(handshakes("awg1").values(), default=0)
@@ -99,7 +112,7 @@ def status():
         "clients": [
             {"id": name, "ip": values.get("AllowedIPs", "").split(",")[0].strip(),
              "handshake": activity.get(values["PublicKey"]), "managed": owned(name, values),
-             "traffic": traffic.get(values["PublicKey"])}
+             "traffic_total": traffic.get(values["PublicKey"])}
             for name, values in sorted(profiles().items())
         ],
     }

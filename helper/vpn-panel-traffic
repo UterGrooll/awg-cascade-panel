@@ -1,0 +1,91 @@
+#!/usr/bin/python3 -I
+"""Persist per-peer AmneziaWG counters on the entry VPS."""
+
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import subprocess
+import time
+
+
+DATABASE = Path("/var/lib/vpn-panel-traffic/totals.sqlite3")
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+IFINDEX = Path("/sys/class/net/awg0/ifindex")
+
+
+def interface_generation():
+    return BOOT_ID.read_text().strip() + ":" + IFINDEX.read_text().strip()
+
+
+def read_sample():
+    try:
+        generation = interface_generation()
+    except FileNotFoundError:
+        return None
+    try:
+        output = subprocess.check_output(
+            ["/usr/bin/awg", "show", "awg0", "transfer"], text=True, timeout=5
+        )
+        if interface_generation() != generation:
+            return None
+    except FileNotFoundError:
+        if not IFINDEX.exists():
+            return None
+        raise
+    except subprocess.CalledProcessError:
+        if not IFINDEX.exists():
+            return None
+        raise
+    peers = []
+    for line in output.splitlines():
+        key, rx, tx = line.split()
+        peers.append((key, int(rx), int(tx)))
+    return generation, peers
+
+
+def add_sample(connection, generation, peers, recorded_at):
+    for key, rx, tx in peers:
+        previous = connection.execute(
+            "SELECT generation, last_rx, last_tx, total_rx, total_tx "
+            "FROM totals WHERE peer_key=?", (key,)
+        ).fetchone()
+        if previous is None:
+            connection.execute(
+                "INSERT INTO totals VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (key, generation, rx, tx, rx, tx, recorded_at),
+            )
+            continue
+        old_generation, old_rx, old_tx, total_rx, total_tx = previous
+        if (generation, rx, tx) == (old_generation, old_rx, old_tx):
+            continue
+        if generation == old_generation and rx >= old_rx and tx >= old_tx:
+            total_rx += rx - old_rx
+            total_tx += tx - old_tx
+        else:
+            total_rx += rx
+            total_tx += tx
+        connection.execute(
+            "UPDATE totals SET generation=?, last_rx=?, last_tx=?, total_rx=?, total_tx=? "
+            "WHERE peer_key=?", (generation, rx, tx, total_rx, total_tx, key),
+        )
+
+
+def collect():
+    with closing(sqlite3.connect(DATABASE, timeout=5)) as connection, connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS totals ("
+            "peer_key TEXT PRIMARY KEY, generation TEXT NOT NULL, "
+            "last_rx INTEGER NOT NULL, last_tx INTEGER NOT NULL, "
+            "total_rx INTEGER NOT NULL, total_tx INTEGER NOT NULL, started_at INTEGER NOT NULL)"
+        )
+        connection.execute("BEGIN IMMEDIATE")
+        # Sample while holding the write reservation so simultaneous invocations
+        # cannot commit snapshots in a different order than they were read.
+        sample = read_sample()
+        if sample is not None:
+            generation, peers = sample
+            add_sample(connection, generation, peers, int(time.time()))
+
+
+if __name__ == "__main__":
+    collect()
