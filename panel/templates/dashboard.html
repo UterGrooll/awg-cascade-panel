@@ -55,17 +55,23 @@
       <h2 id="clients">Клиенты AmneziaWG</h2>
       <p class="muted" id="client-updated">{% if state.data_at %}Список от {{ state.data_at | stamp }} МСК{% else %}Ожидание данных VPS{% endif %}</p>
     </div>
-    <details class="create">
-      <summary>Добавить устройство</summary>
-      <form method="post" action="{{ url_for('add') }}" class="stack">
-        <input type="hidden" name="csrf" value="{{ session.csrf }}">
-        <input type="hidden" name="id" value="{{ new_profile }}">
-        <label for="label">Имя и устройство</label>
-        <input id="label" name="label" placeholder="Например, Анна · телефон" maxlength="64" required>
-        <button class="primary" type="submit">Создать профиль</button>
-      </form>
-    </details>
+    <button id="open-create-device" type="button" aria-haspopup="dialog" aria-controls="create-device">Добавить устройство</button>
   </div>
+  <dialog id="create-device" class="create-dialog" aria-labelledby="create-device-title">
+    <h2 id="create-device-title">Добавить устройство</h2>
+    <form method="post" action="{{ url_for('add') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="id" value="{{ new_profile }}">
+      <div class="stack">
+        <label for="label">Имя устройства</label>
+        <input id="label" name="label" placeholder="Например, мой ноутбук" maxlength="64" required autofocus>
+      </div>
+      <div class="create-dialog-actions">
+        <button id="cancel-create-device" type="button">Отмена</button>
+        <button class="primary" type="submit">Создать профиль</button>
+      </div>
+    </form>
+  </dialog>
   {% if notice %}<p role="status" class="message ok">{{ notice }}</p>{% endif %}
   <div id="client-list">
   {% if not health.data_live and clients %}<p class="message warn">Показан последний полученный список.</p>{% endif %}

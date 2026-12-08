@@ -1,3 +1,9 @@
+const createDevice = document.getElementById("create-device");
+const openCreateDevice = document.getElementById("open-create-device");
+openCreateDevice.addEventListener("click", () => createDevice.showModal());
+createDevice.addEventListener("close", () => openCreateDevice.focus());
+document.getElementById("cancel-create-device").addEventListener("click", () => createDevice.close());
+
 async function updateDashboard() {
   if (document.visibilityState !== "visible") return;
   try {
