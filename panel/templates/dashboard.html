@@ -71,13 +71,19 @@
   {% if not health.data_live and clients %}<p class="message warn">Показан последний полученный список.</p>{% endif %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Устройство</th><th>Адрес VPN</th><th>Последняя связь</th><th>Действия</th></tr></thead>
+      <thead><tr><th>Устройство</th><th>Адрес VPN</th><th>Последняя связь</th><th>Трафик</th><th>Действия</th></tr></thead>
       <tbody>
       {% for peer in clients %}
       <tr>
         <td><strong>{{ labels.get(peer.id, peer.id) }}</strong>{% if labels.get(peer.id) %}<small>{{ peer.id }}</small>{% endif %}</td>
-        <td class="mono">{{ peer.ip or '—' }}</td>
-        <td>{{ 'Нет данных' if peer.handshake is none else ('Ещё не подключался' if not peer.handshake else peer.handshake | stamp) }}</td>
+        <td class="mono" data-label="Адрес VPN">{{ peer.ip or '—' }}</td>
+        <td data-label="Последняя связь">{{ 'Нет данных' if peer.handshake is none else ('Ещё не подключался' if not peer.handshake else peer.handshake | stamp) }}</td>
+        <td data-label="Трафик" class="peer-traffic">
+          {% if peer.traffic %}
+          <span>↓ {{ peer.traffic[1] | traffic }}</span>
+          <span>↑ {{ peer.traffic[0] | traffic }}</span>
+          {% else %}—{% endif %}
+        </td>
         <td class="actions">
           {% if peer.managed %}
           <form method="post" action="{{ url_for('change', profile=peer.id, action='qr') }}">
@@ -91,11 +97,12 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="muted">{{ 'Нет профилей' if health.data_live else 'Список пока недоступен' }}</td></tr>
+      <tr><td colspan="5" class="muted">{{ 'Нет профилей' if health.data_live else 'Список пока недоступен' }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if clients %}<p class="muted traffic-note">↓ к устройству · ↑ от устройства. Счётчики сбрасываются при пересоздании профиля на сервере или перезапуске интерфейса.</p>{% endif %}
   </div>
 </section>
 {% endblock %}

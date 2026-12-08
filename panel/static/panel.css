@@ -88,6 +88,8 @@ th { color: var(--muted); font-size: .78rem; }
 td { font-size: .88rem; }
 td strong { font-weight: 630; }
 td small { display: block; color: var(--muted); }
+.peer-traffic span { display: block; white-space: nowrap; }
+.traffic-note { margin-top: .65rem; }
 .actions { white-space: nowrap; }
 .actions form { display: inline-block; margin-right: .45rem; }
 .actions button { padding: .18rem .55rem; }
@@ -103,4 +105,17 @@ td small { display: block; color: var(--muted); }
   .link { display: flex; justify-content: center; align-items: center; gap: .7rem; padding: .45rem 0; }
   .link-line { transform: rotate(90deg); font-size: 1.35rem; }
   .create { width: 100%; }
+}
+
+@media (max-width: 720px) {
+  .table-wrap { overflow: visible; }
+  table, tbody, tr, td { display: block; }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  tbody tr { padding: .6rem 0; border-top: 1px solid var(--line); }
+  td { padding: .3rem 0; border: 0; overflow-wrap: anywhere; }
+  td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .3rem .6rem; }
+  td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  .peer-traffic span { grid-column: 2; }
+  .actions { white-space: normal; }
+  .actions form, .actions a { margin-top: .25rem; }
 }

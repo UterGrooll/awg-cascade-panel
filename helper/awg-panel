@@ -84,6 +84,11 @@ def status():
         entry = int(command("awg", "show", "awg0", "listen-port"))
     except (subprocess.SubprocessError, ValueError):
         activity, entry = {}, None
+    try:
+        records = command("awg", "show", "awg0", "transfer").decode().splitlines()
+        traffic = {key: (int(received), int(sent)) for key, received, sent in (line.split() for line in records)}
+    except (subprocess.SubprocessError, ValueError):
+        traffic = {}
     exit_probe = report_exit()
     try:
         link = max(handshakes("awg1").values(), default=0)
@@ -93,7 +98,8 @@ def status():
         "entry": entry, "link": link, "exit_probe": exit_probe,
         "clients": [
             {"id": name, "ip": values.get("AllowedIPs", "").split(",")[0].strip(),
-             "handshake": activity.get(values["PublicKey"]), "managed": owned(name, values)}
+             "handshake": activity.get(values["PublicKey"]), "managed": owned(name, values),
+             "traffic": traffic.get(values["PublicKey"])}
             for name, values in sorted(profiles().items())
         ],
     }

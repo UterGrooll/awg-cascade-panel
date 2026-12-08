@@ -22,6 +22,11 @@ from flask import Flask, abort, redirect, render_template, request, send_file, s
 CONF = Path(os.environ.get("VPN_PANEL_CONFIG", "/etc/awg-panel"))
 CONFIG = json.loads((CONF / "settings.json").read_text())
 DATABASE = Path(CONFIG.get("database", "/var/lib/awg-panel/labels.sqlite3"))
+VPN_ADDRESS = CONFIG.get("vpn_address")
+VPN_ADMIN = CONFIG.get("vpn_admin")
+ALLOWED_HOSTS = {"localhost", "127.0.0.1"}
+if VPN_ADDRESS:
+    ALLOWED_HOSTS.add(VPN_ADDRESS)
 FAMILY = re.compile(r"family_[0-9a-zA-Z]{8}")
 
 LOCAL_ZONE = ZoneInfo("Europe/Moscow")
@@ -30,7 +35,7 @@ app.config.update(
     SECRET_KEY=CONFIG["secret_key"], SESSION_COOKIE_SECURE=True,
     SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
     SESSION_COOKIE_NAME="__Host-vpn-panel", PERMANENT_SESSION_LIFETIME=28800,
-    MAX_CONTENT_LENGTH=4096, TRUSTED_HOSTS=["localhost", "127.0.0.1"],
+    MAX_CONTENT_LENGTH=4096, TRUSTED_HOSTS=sorted(ALLOWED_HOSTS),
 )
 
 state = {"updated": 0, "data": None, "data_at": 0, "connected": False}
@@ -104,11 +109,15 @@ def remember(profile, label):
 
 
 @app.before_request
-def require_home_network():
+def require_admin_source():
     try:
-        if not ipaddress.ip_address(request.remote_addr).is_loopback:
-            abort(403)
-    except ValueError:
+        source = ipaddress.ip_address(request.remote_addr)
+    except (TypeError, ValueError):
+        abort(403)
+    host = request.host.partition(":")[0]
+    if host not in ALLOWED_HOSTS:
+        abort(403)
+    if not source.is_loopback and (str(source) != VPN_ADMIN or host != VPN_ADDRESS):
         abort(403)
     if request.method == "POST":
         token = request.form.get("csrf", "")
@@ -137,6 +146,17 @@ def timestamp(value):
     return datetime.fromtimestamp(value, LOCAL_ZONE).strftime("%d.%m %H:%M:%S")
 
 
+def traffic_bytes(value):
+    if value is None:
+        return "—"
+    for unit in ("Б", "КиБ", "МиБ", "ГиБ"):
+        if value < 1024:
+            return f"{value:.0f} {unit}" if unit == "Б" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} ТиБ"
+
+
+app.jinja_env.filters["traffic"] = traffic_bytes
 app.jinja_env.filters["stamp"] = timestamp
 
 
