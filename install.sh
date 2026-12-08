@@ -20,7 +20,7 @@ case "$mode" in
     exit) setup_exit; exit 0 ;;
     entry)
         profile=${2:-}
-        if [[ -z "$profile" ]]; then read -rp 'Путь к профилю европейского выхода: ' profile; fi
+        if [[ -z "$profile" ]]; then read -rp 'Путь к профилю выходного сервера: ' profile; fi
         setup_entry "$profile"
         ;;
     panel) ;;
@@ -34,7 +34,7 @@ for interface in awg0 awg1; do
 done
 config=/etc/awg-panel
 if [[ ! -s "$config/settings.json" ]]; then
-    read -rp 'Ожидаемый публичный IPv4 европейского выхода: ' exit_ip
+    read -rp 'Ожидаемый публичный IPv4 выходного сервера: ' exit_ip
     python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$exit_ip"
 fi
 apt-get update -qq
